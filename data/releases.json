@@ -939,8 +939,15 @@
   },
   {
     "Tag": "v1.8.71",
-    "Commit": "f10611ee1f03f91ddae8185483a1ccfd3d664668",
-    "Date": "2026-11-22T02:26:03.0000000\u002B03:00",
+    "Commit": "b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d",
+    "Date": "2026-12-01T15:17:06.0000000\u002B03:00",
+    "Source": "tag",
+    "Comment": null
+  },
+  {
+    "Tag": "v1.8.72",
+    "Commit": "13dc0eb1222c037858df722cb0141ec436bb23b2",
+    "Date": "2026-12-08T17:56:12.0000000\u002B03:00",
     "Source": "derived-from-commit-data",
     "Comment": null
   }
