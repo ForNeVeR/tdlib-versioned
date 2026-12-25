@@ -1,24 +1,20 @@
-// SPDX-FileCopyrightText: 2025 Friedrich von Never <friedrich@fornever.me>
+// SPDX-FileCopyrightText: 2025-2026 Friedrich von Never <friedrich@fornever.me>
 //
 // SPDX-License-Identifier: BSL-1.0
 
 #r "nuget: MedallionShell, 1.6.2"
 #r "nuget: Fenrir.Git, 1.1.1"
-#r "nuget: TruePath.SystemIo, 2.0.0"
 
 open System
 open System.Collections.Generic
 open System.Globalization
 open System.IO
 open System.Text
-open System.Text.RegularExpressions
-open FSharp.Control
 open Fenrir.Git
 open Fenrir.Git.Metadata
 open JetBrains.Lifetimes
 open Medallion.Shell
 open TruePath
-open TruePath.SystemIo
 
 let upstreamRepoRemote = "https://github.com/tdlib/td.git"
 
@@ -47,88 +43,6 @@ let tags =
 let dotGit = AbsolutePath(__SOURCE_DIRECTORY__) / "../.git" |> LocalPath
 let index = PackIndex(Lifetime.Eternal, dotGit)
 
-let guessTags() = task {
-    printfn "Enumerating commits…"
-    let cMakeVersionRegex = Regex(@"project\(TDLib VERSION (.+?) LANGUAGES CXX C\)", RegexOptions.Compiled)
-    let getTdLibVersion(commit: Commit) = task {
-        let commitTree = commit.Body.Tree
-        let! commitTreeBody = Trees.ReadTreeBody(index, dotGit, commitTree)
-        let cMakeLists = commitTreeBody |> Seq.filter(fun x -> x.Name = "CMakeLists.txt") |> Seq.exactlyOne
-        let! cMakeListsContent =
-            let object = Objects.GetRawObjectPath(dotGit, cMakeLists.Hash).ResolveToCurrentDirectory()
-            if object.Exists()
-            then object.ReadAllTextAsync()
-            else task {
-                let! packed = Packing.ReadPackedObject(index, cMakeLists.Hash)
-                use packed = packed
-                use reader = new StreamReader(packed.Stream)
-                return! reader.ReadToEndAsync()
-            }
-
-        let matches = cMakeVersionRegex.Match cMakeListsContent
-        if not matches.Success
-        then failwithf $"Cannot match CMakeLists.txt content with version regex. Content:\n{cMakeListsContent}"
-
-        return matches.Groups[1].Value
-    }
-
-
-    let refName = "refs/remotes/origin/tdlib"
-    let refs = Refs.ReadRefs dotGit |> Seq.filter(fun x -> x.Name = refName) |> Seq.toArray
-    let branch =
-        match refs with
-        | [| |] -> failwithf $"Cannot find ref with name \"{refName}\"."
-        | [| ref |] -> ref
-        | _ ->
-            let allRefs = String.Join(", ", refs)
-            failwithf $"Multiple refs with name \"{refName}\": {allRefs}."
-    let headCommitHash = branch.CommitObjectId
-    let! headCommit = Commits.ReadCommit(index, dotGit, headCommitHash)
-
-    let! allCommits = Commits.TraverseCommits(dotGit, headCommitHash) |> AsyncSeq.ofAsyncEnum |> AsyncSeq.toArrayAsync
-    printfn $"Total commits: {allCommits.Length}."
-
-    printfn "Discovering versions…"
-    let commitsIntroducingVersions = Dictionary<string, Sha1Hash>()
-    let! currentVersion = getTdLibVersion headCommit
-    let mutable lastVersion = currentVersion
-    let mutable lastCommit = headCommitHash
-
-    let visitVersion newVersion =
-        if Some lastVersion <> newVersion then
-            match commitsIntroducingVersions.TryGetValue lastVersion with
-            | true, commit -> failwithf $"Two commits introducing the same version {lastVersion}: {commit} and {lastCommit}."
-            | false, _ -> commitsIntroducingVersions.Add(lastVersion, lastCommit)
-
-    let mutable lastReportedPercent = -1
-    for i, commit in Seq.indexed allCommits do
-        let! version = getTdLibVersion commit
-        visitVersion(Some version)
-
-        lastCommit <- commit.Hash
-        lastVersion <- version
-
-        let percentDone = i * 100 / allCommits.Length
-        if percentDone % 10 = 0 && percentDone <> lastReportedPercent then
-            printfn $"{string percentDone}%% done."
-            lastReportedPercent <- percentDone
-
-    visitVersion None
-
-    printfn $"Discovered {commitsIntroducingVersions.Count} versions."
-    return
-        commitsIntroducingVersions
-        |> Seq.map (fun kvp ->
-            let version = kvp.Key
-            let tag = $"v{version}"
-            let commit = kvp.Value
-            tag, commit.ToString()
-        )
-        |> Seq.toArray
-}
-
-let guessedTags = guessTags().Result
-
 [<CLIMutable>]
 type ReleaseMetadata = {
     Tag: string
@@ -146,11 +60,18 @@ let previousReleases =
     File.ReadAllText releasesJsonPath
     |> JsonSerializer.Deserialize<ReleaseMetadata[]>
 
-let metaFromCommits = guessedTags
+// New versions are only discovered by the upstream tags. The versions derived from the commit data earlier are preserved,
+// since the corresponding tags are already published.
+let metaFromCommits =
+    previousReleases
+    |> Seq.filter(fun x -> x.Source = "derived-from-commit-data")
+    |> Seq.map(fun x -> x.Tag, x.Commit)
+    |> Seq.toArray
 let metaFromExistingTags = tags
+// Manual entries take precedence over the upstream tags.
 let metaFromExistingReleases = previousReleases |> Seq.filter(fun x -> x.Source = "manual") |> Seq.toArray
 
-printfn $"Producing result from {metaFromCommits.Length} releases derived from commits, {metaFromExistingTags.Length} releases derived from tags, and {metaFromExistingReleases} releases created manually."
+printfn $"Producing result from {metaFromCommits.Length} releases derived from commits earlier, {metaFromExistingTags.Length} releases derived from tags, and {metaFromExistingReleases.Length} releases created manually."
 
 let tagToVersion(tag: string) =
     if not <| tag.StartsWith "v" then failwithf $"Unexpected tag name: {tag}."
@@ -185,7 +106,7 @@ let releases =
         | false, _ -> dict[tag] <- {| Commit = commit; Source = "tag"; Comment = null |}
         | true, x when x.Commit = commit -> dict[tag] <- {| Commit = commit; Source = "tag"; Comment = null |}
         | true, x ->
-            printfn $"Replacing commit {x} (determined by heuristic) with commit {commit} (determined by upstream tag)."
+            printfn $"Replacing commit {x} (recorded earlier) with commit {commit} (determined by upstream tag)."
             dict[tag] <- {| Commit = commit; Source = "tag"; Comment = null |}
 
     for release in metaFromExistingReleases do
@@ -194,7 +115,7 @@ let releases =
         | true, x when x.Commit = release.Commit ->
             dict[release.Tag] <- {| Commit = release.Commit; Source = "manual"; Comment = release.Comment |}
         | true, x ->
-            printfn $"Replacing commit {x} (determined by heuristic) with commit {release.Commit} (determined manually)."
+            printfn $"Replacing commit {x} (recorded earlier or determined by upstream tag) with commit {release.Commit} (determined manually)."
             dict[release.Tag] <- {| Commit = release.Commit; Source = "manual"; Comment = release.Comment |}
 
     dict

@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2024-2025 Friedrich von Never <friedrich@fornever.me>
+SPDX-FileCopyrightText: 2024-2026 Friedrich von Never <friedrich@fornever.me>
 
 SPDX-License-Identifier: BSL-1.0
 -->
@@ -30,9 +30,11 @@ Versioning Policy
 -----------------
 The general idea here is to have reasonable steps between versions. To avoid confusion, we aim to completely agree with TDLib official versioning, but provide more detailed version information (all minor and patch versions, or more).
 
-Currently, since the main TDLib repository has a `VERSION` field in their build files, we track compatibility by this file. We reserve the right to adjust this scheme in the future as necessary (e.g., if the upstream stops updating this file).
+Starting from v1.8.72, we follow the version tags from the main TDLib repository: a new version appears here after the upstream tags it, and points to the same commit. We reserve the right to adjust this scheme in the future as necessary (e.g., if the upstream stops tagging the new versions).
 
-Currently, any commit pushed to the upstream TDLib that increments the version number in the `CMakeLists.txt` is considered as **the commit introducing this new version** and should be tagged. Any conflicts will be resolved on a case-by-case-basis.
+Before that, the upstream only tagged some of the versions. For any version up to v1.8.70 without an upstream tag, the commit that incremented the version number in the `CMakeLists.txt` is considered as **the commit introducing this new version**, and is tagged here.
+
+Version v1.8.71 is an exception: it was published here before the upstream tagged it, and the upstream tag points to a later commit. So, `tdlib/v1.8.71` is the commit that incremented the version number, and `tdlib/v1.8.71.1` is the commit tagged as v1.8.71 by the upstream. Any further conflicts will be resolved on a case-by-case basis.
 
 We may add additional `<revision>` numbers after TDLib's main version, resulting in the notation `<major>.<minor>.<build>.<revsion>`, as necessary (e.g., when TDLib adds a build or security fixes after a tagged commit).
 
@@ -100,8 +102,8 @@ where
 - `Date` is an ISO-formatted commit date (optional — for information only);
 - `Source` is either:
   - `"tag"` for releases officially created by tags in the upstream repostitory,
-  - `"derived-from-commit-data"` for tags that are automatically derived from the contents of the `CMakeLists.txt`,
-  - or `"manual"` for tags created manually by the tdlib-versioned maintainers;
+  - `"derived-from-commit-data"` for tags that were automatically derived from the contents of the `CMakeLists.txt` (not used for new releases),
+  - or `"manual"` for tags created or pinned manually by the tdlib-versioned maintainers;
 - `Comment` is an optional field containing a comment from the maintainers.
 
 Documentation
