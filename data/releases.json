@@ -950,5 +950,12 @@
     "Date": "2026-12-01T15:17:06.0000000\u002B03:00",
     "Source": "manual",
     "Comment": "The commit tagged as v1.8.71 in the TDLib repository."
+  },
+  {
+    "Tag": "v1.8.72",
+    "Commit": "54c71aa51458b0e4ab6cab2fda1fb61a35ccf607",
+    "Date": "2026-12-25T13:32:58.0000000\u002B03:00",
+    "Source": "tag",
+    "Comment": null
   }
 ]
